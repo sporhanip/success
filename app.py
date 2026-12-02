@@ -135,7 +135,10 @@ def update_scenes(name):
         sc = plan["scenes"][int(upd["index"])]
         if "enabled" in upd:
             sc["enabled"] = bool(upd["enabled"])
-        if "position" in upd and upd["position"] != sc.get("position") and sc["kind"] == "icon":
+        if "caption" in upd and upd["caption"].strip() != sc.get("caption", ""):
+            sc["caption"] = upd["caption"].strip()[:20]
+            sc.pop("image", None)  # 한 줄이 바뀌면 다시 구움 (그림 자체는 재사용)
+        if "position" in upd and upd["position"] != sc.get("position"):
             sc["position"] = upd["position"]
             sc.pop("image", None)  # 위치가 바뀌면 다시 구움 (그림 자체는 재사용)
     proj.save_plan(plan)
