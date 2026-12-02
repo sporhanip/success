@@ -1,0 +1,35 @@
+# 비밀 정보 (API 키)
+.env
+.env.*
+!.env.example
+
+# 파이썬 가상환경 / 캐시
+.venv/
+__pycache__/
+*.py[cod]
+
+# 사용자 영상과 결과물 (개인정보 포함 가능)
+uploads/
+결과/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.m4v
+*.wav
+*.srt
+
+# 작업 중 임시 파일
+*.tmp
+*_noaudio.mp4
+
+# 개인 설정
+.claude/settings.local.json
+
+# OS / 편집기
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

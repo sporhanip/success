@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영상 자동 편집기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+:root{
+  --ink:#1F1F1F; --paper:#FFFBF2; --bg:#F4EFE6; --muted:#6B6459; --line:#1F1F1F;
+  --lilac:#C9B6FF; --mint:#A8E6CF; --peach:#FFB38A; --butter:#FFE07A; --sky:#8CC8FF; --coral:#FF7A7A;
+  --r:14px; --sh:4px 4px 0 var(--ink);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Pretendard Variable",Pretendard,"Malgun Gothic",sans-serif;font-size:15px;line-height:1.5}
+header{display:flex;align-items:center;gap:12px;padding:16px 28px;border-bottom:2px solid var(--ink);background:var(--paper)}
+header h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.02em}
+header .tag{background:var(--butter);border:2px solid var(--ink);border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700}
+header .spacer{flex:1}
+main{display:grid;grid-template-columns:380px 1fr;gap:24px;padding:24px 28px;max-width:1500px;margin:0 auto}
+.panel{background:var(--paper);border:2px solid var(--ink);border-radius:var(--r);box-shadow:var(--sh);padding:18px;margin-bottom:20px}
+.panel h2{font-size:15px;margin:0 0 12px;font-weight:800;display:flex;align-items:center;gap:8px}
+.panel h2 .num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px}
+.drop{border:2px dashed var(--ink);border-radius:12px;padding:20px;text-align:center;cursor:pointer;background:#fff;transition:.15s}
+.drop:hover,.drop.over{background:var(--butter)}
+.drop small{color:var(--muted);display:block;margin-top:4px}
+.bar{height:10px;border:2px solid var(--ink);border-radius:99px;overflow:hidden;background:#fff;margin-top:10px;display:none}
+.bar>div{height:100%;width:0;background:var(--mint);transition:width .2s}
+.list{margin-top:12px;display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}
+.vid{display:flex;align-items:center;gap:8px;padding:9px 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;cursor:pointer;font-weight:600}
+.vid:hover{background:#FFF4D6}
+.vid.sel{background:var(--lilac)}
+.vid .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vid .meta{font-size:12px;color:var(--muted);font-weight:500}
+.badge{font-size:11px;font-weight:800;border:2px solid var(--ink);border-radius:99px;padding:0 8px;background:var(--mint)}
+.opt{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #d8cfc0}
+.opt:last-child{border:0}
+.opt label{font-weight:600}
+.opt .hint{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.switch{position:relative;width:46px;height:26px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;border:2px solid var(--ink);border-radius:99px;background:#fff;cursor:pointer;transition:.15s}
+.switch span:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;border-radius:50%;background:var(--ink);transition:.15s}
+.switch input:checked+span{background:var(--mint)}
+.switch input:checked+span:before{transform:translateX(20px)}
+select,input[type=range]{font:inherit}
+select{border:2px solid var(--ink);border-radius:8px;padding:4px 8px;background:#fff;font-weight:600}
+.btn{font:inherit;font-weight:800;border:2px solid var(--ink);border-radius:12px;padding:12px 14px;background:#fff;
+  box-shadow:3px 3px 0 var(--ink);cursor:pointer;transition:transform .08s, box-shadow .08s;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--ink)}
+.btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:3px 3px 0 var(--ink)}
+.btn.big{width:100%;font-size:17px;padding:15px;background:var(--coral);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.btn.small{padding:6px 10px;font-size:13px;border-radius:9px;box-shadow:2px 2px 0 var(--ink)}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.grid4 .btn{flex-direction:column;gap:2px;padding:12px 8px}
+.grid4 .btn .ico{font-size:22px}
+.grid4 .btn .d{font-size:11px;font-weight:500;color:var(--muted)}
+.btn.c1{background:var(--sky)}.btn.c2{background:var(--lilac)}.btn.c3{background:var(--mint)}.btn.c4{background:var(--butter)}
+.status{margin-top:14px;padding:10px 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;font-weight:700;display:flex;gap:8px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:#bbb;flex:none}
+.dot.run{background:var(--coral);animation:pulse 1s infinite}
+.dot.ok{background:#3BB273}.dot.err{background:#D7263D}
+@keyframes pulse{50%{opacity:.3}}
+.log{margin-top:10px;height:210px;overflow:auto;background:#1F1F1F;color:#EDE6D6;border-radius:10px;padding:10px 12px;
+  font:12px/1.55 Consolas,"D2Coding",monospace;white-space:pre-wrap}
+.tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.tab{font:inherit;font-weight:800;border:2px solid var(--ink);border-radius:99px;padding:7px 16px;background:#fff;cursor:pointer}
+.tab.on{background:var(--ink);color:#fff}
+.tab .count{font-size:12px;opacity:.75;margin-left:4px}
+.view{display:none}.view.on{display:block}
+.player{width:100%;aspect-ratio:16/9;background:#111;border:2px solid var(--ink);border-radius:12px;display:block}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.empty{padding:40px;text-align:center;color:var(--muted);border:2px dashed #cbbfa8;border-radius:12px;background:#fff}
+.note{background:var(--butter);border:2px solid var(--ink);border-radius:10px;padding:9px 12px;font-weight:600;font-size:13px;margin-bottom:14px;display:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.sc{border:2px solid var(--ink);border-radius:12px;background:#fff;overflow:hidden;box-shadow:3px 3px 0 var(--ink)}
+.sc.off{opacity:.5}
+.sc .img{aspect-ratio:16/9;background:
+  linear-gradient(45deg,#2b2b2b 25%,transparent 25%,transparent 75%,#2b2b2b 75%) 0 0/20px 20px,
+  linear-gradient(45deg,#2b2b2b 25%,transparent 25%,transparent 75%,#2b2b2b 75%) 10px 10px/20px 20px,#3a3a3a;
+  display:grid;place-items:center;color:#aaa;font-size:13px;border-bottom:2px solid var(--ink)}
+.sc .img img{width:100%;height:100%;object-fit:contain;display:block}
+.sc .body{padding:10px 12px}
+.sc .t{font-weight:800;margin-bottom:6px}
+.sc .meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:8px}
+.kind{font-size:11px;font-weight:800;border:2px solid var(--ink);border-radius:99px;padding:0 8px;color:var(--ink)}
+.kind.icon{background:var(--peach)}.kind.card{background:var(--sky)}
+.sc .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.reg{display:grid;grid-template-columns:200px 1fr auto;gap:14px;align-items:center;padding:10px;border:2px solid var(--ink);border-radius:12px;background:#fff;margin-bottom:10px}
+.reg.off{opacity:.55}
+.reg img{width:200px;height:70px;object-fit:contain;background:#222;border-radius:8px;border:2px solid var(--ink)}
+.reg .t{font-weight:800}
+.reg .m{font-size:12px;color:var(--muted)}
+pre.report{white-space:pre-wrap;background:#fff;border:2px solid var(--ink);border-radius:12px;padding:16px;font:14px/1.7 inherit;font-family:inherit;margin:0}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:99px;font-weight:700;display:none;z-index:9}
+@media (max-width:1000px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 영상 자동 편집기</h1><span class="tag">로컬 전용</span>
+  <div class="spacer"></div>
+  <button class="btn small" onclick="openFolder()">📂 결과 폴더 열기</button>
+</header>
+
+<main>
+<section>
+  <div class="panel">
+    <h2><span class="num">1</span>영상 선택</h2>
+    <div class="drop" id="drop" onclick="document.getElementById('file').click()">
+      <b>여기를 눌러 영상 올리기</b><small>또는 영상 파일을 이 칸으로 끌어다 놓으세요</small>
+      <input type="file" id="file" accept="video/*" hidden>
+    </div>
+    <div class="bar" id="upbar"><div></div></div>
+    <div class="list" id="videos"></div>
+  </div>
+
+  <div class="panel">
+    <h2><span class="num">2</span>옵션</h2>
+    <div class="opt"><label>무음 자르기<span class="hint">말 없는 구간을 줄입니다</span></label>
+      <label class="switch"><input type="checkbox" id="o_cut_silence"><span></span></label></div>
+    <div class="opt"><label>군말 자르기<span class="hint">"어", "음" 같은 망설임 소리</span></label>
+      <label class="switch"><input type="checkbox" id="o_cut_fillers"><span></span></label></div>
+    <div class="opt"><label>설명 그래픽<span class="hint">아이콘 스티커 + 가운데 카드 그림</span></label>
+      <label class="switch"><input type="checkbox" id="o_scenes"><span></span></label></div>
+    <div class="opt"><label>개인정보 모자이크<span class="hint">화면 속 이름·번호·주소 등</span></label>
+      <label class="switch"><input type="checkbox" id="o_privacy"><span></span></label></div>
+    <div class="opt"><label>받아쓰기</label>
+      <select id="o_whisper_model"><option value="large-v3-turbo">정확하게</option><option value="small">빠르게</option></select></div>
+    <div class="opt"><label>자를 무음 길이<span class="hint" id="ms_hint"></span></label>
+      <input type="range" id="o_min_silence" min="0.3" max="2" step="0.1" style="width:120px"></div>
+  </div>
+
+  <div class="panel">
+    <h2><span class="num">3</span>실행</h2>
+    <button class="btn big" data-act="all">▶ 한 번에 전부 하기</button>
+    <div class="grid4">
+      <button class="btn c1" data-act="cut"><span class="ico">✂️</span>컷 편집<span class="d">무음·군말 자르기</span></button>
+      <button class="btn c2" data-act="scenes"><span class="ico">🎨</span>설명 그래픽<span class="d">아이콘·카드 그리기</span></button>
+      <button class="btn c3" data-act="privacy"><span class="ico">🔒</span>개인정보 찾기<span class="d">모자이크 후보 찾기</span></button>
+      <button class="btn c4" data-act="render"><span class="ico">🎬</span>최종 영상<span class="d">지금 설정으로 만들기</span></button>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="stext">대기 중</span></div>
+    <div class="bar" id="rbar"><div></div></div>
+    <div class="log" id="log"></div>
+  </div>
+</section>
+
+<section>
+  <div class="panel">
+    <div class="tabs">
+      <button class="tab on" data-tab="preview">미리보기</button>
+      <button class="tab" data-tab="scenes">설명 그래픽<span class="count" id="c_sc"></span></button>
+      <button class="tab" data-tab="regions">모자이크<span class="count" id="c_rg"></span></button>
+      <button class="tab" data-tab="report">보고서</button>
+    </div>
+    <div class="note" id="note">바꾼 내용은 <b>🎬 최종 영상</b> 버튼을 눌러야 영상에 반영됩니다.</div>
+
+    <div class="view on" id="v_preview">
+      <div class="row" style="margin:0 0 12px">
+        <select id="src" onchange="loadPlayer()">
+          <option value="output">완성본</option><option value="cut">컷 편집본 (그래픽·모자이크 전)</option><option value="original">원본</option>
+        </select>
+        <span id="srcinfo" class="meta" style="color:var(--muted);font-size:13px"></span>
+      </div>
+      <video class="player" id="player" controls></video>
+      <div class="row">
+        <a class="btn small" id="dl" href="#">⬇ 완성본 다운로드</a>
+        <a class="btn small" id="dlsrt" href="#">⬇ 자막(.srt)</a>
+      </div>
+    </div>
+
+    <div class="view" id="v_scenes"><div id="scenes"></div></div>
+
+    <div class="view" id="v_regions">
+      <div class="row" style="margin:0 0 12px">
+        <button class="btn small" onclick="setAllRegions(true)">모두 가리기</button>
+        <button class="btn small" onclick="setAllRegions(false)">모두 풀기</button>
+        <span style="color:var(--muted);font-size:13px">빨간 테두리 안이 가려지는 부분입니다 (미리보기는 가리기 전 모습).</span>
+      </div>
+      <div id="regions"></div>
+    </div>
+
+    <div class="view" id="v_report"><pre class="report" id="report"></pre></div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const enc = encodeURIComponent;
+let current = null, state = null, logLen = 0, wasRunning = false;
+const OPTS = ["cut_silence","cut_fillers","scenes","privacy","whisper_model","min_silence"];
+
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",2600); }
+async function api(url, opt){ const r = await fetch(url, opt); const j = await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||("오류 "+r.status)); return j; }
+const post = (url, body) => api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+
+// ---------- 영상 목록 / 업로드 ----------
+async function loadVideos(){
+  const items = await api("/api/videos");
+  const box = $("#videos"); box.innerHTML = "";
+  if(!items.length){ box.innerHTML = '<div class="meta" style="color:var(--muted);padding:6px 2px">아직 올린 영상이 없습니다.</div>'; return; }
+  for(const v of items){
+    const d = document.createElement("div");
+    d.className = "vid" + (v.name===current?" sel":"");
+    d.innerHTML = `<span class="name">${esc(v.name)}</span><span class="meta">${v.size_mb}MB</span>${v.done?'<span class="badge">완료</span>':''}`;
+    d.onclick = () => select(v.name);
+    box.appendChild(d);
+  }
+  if(!current && items.length) select(items[0].name);
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function upload(file){
+  const fd = new FormData(); fd.append("file", file);
+  const xhr = new XMLHttpRequest(); const bar=$("#upbar");
+  bar.style.display="block";
+  xhr.upload.onprogress = e => { if(e.lengthComputable) bar.firstElementChild.style.width = (e.loaded/e.total*100)+"%"; };
+  xhr.onload = async () => {
+    bar.style.display="none"; bar.firstElementChild.style.width="0";
+    const j = JSON.parse(xhr.responseText||"{}");
+    if(xhr.status!==200){ toast(j.error||"업로드 실패"); return; }
+    toast("업로드 완료"); current = j.name; await loadVideos(); select(j.name);
+  };
+  xhr.onerror = () => { bar.style.display="none"; toast("업로드 실패"); };
+  xhr.open("POST","/api/upload"); xhr.send(fd);
+}
+$("#file").onchange = e => e.target.files[0] && upload(e.target.files[0]);
+const drop = $("#drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]); };
+
+// ---------- 프로젝트 상태 ----------
+async function select(name){
+  current = name;
+  document.querySelectorAll(".vid").forEach(el => el.classList.toggle("sel", el.querySelector(".name").textContent===name));
+  await loadState(true);
+}
+async function loadState(applyOpts){
+  if(!current) return;
+  state = await api("/api/project/"+enc(current));
+  if(applyOpts){
+    for(const k of OPTS){ const el=$("#o_"+k); if(!el) continue;
+      if(el.type==="checkbox") el.checked = !!state.options[k]; else el.value = state.options[k]; }
+    msHint();
+    $("#src").value = state.steps.render ? "output" : (state.steps.cut ? "cut" : "original");
+    loadPlayer();
+  }
+  renderScenes(); renderRegions();
+  $("#report").textContent = state.report || "아직 완성본이 없습니다. 🎬 최종 영상 또는 ▶ 한 번에 전부 하기를 눌러 주세요.";
+  $("#dl").href = `/files/${enc(current)}/output?download=1`;
+  $("#dlsrt").href = `/files/${enc(current)}/srt?download=1`;
+}
+function options(){
+  const o = {};
+  for(const k of OPTS){ const el=$("#o_"+k); o[k] = el.type==="checkbox" ? el.checked : (k==="min_silence" ? parseFloat(el.value) : el.value); }
+  return o;
+}
+function msHint(){ $("#ms_hint").textContent = `${parseFloat($("#o_min_silence").value).toFixed(1)}초 이상 조용하면 자름`; }
+$("#o_min_silence").oninput = msHint;
+
+function loadPlayer(){
+  if(!current || !state) return;
+  const src = $("#src").value;
+  const ok = src==="original" || (src==="output" ? state.steps.render : state.steps.cut);
+  const p = $("#player");
+  if(!ok){ p.removeAttribute("src"); p.load(); $("#srcinfo").textContent = "아직 만들어지지 않았습니다."; return; }
+  $("#srcinfo").textContent = "";
+  p.src = `/files/${enc(current)}/${src}?t=${Date.now()}`;
+}
+function seek(sec){
+  showTab("preview");
+  if($("#src").value==="original") $("#src").value = state.steps.render ? "output" : "cut";
+  const p=$("#player"); if(!p.src) loadPlayer();
+  const go = () => { p.currentTime = Math.max(0, sec-0.5); p.play(); };
+  if(p.readyState>0) go(); else p.addEventListener("loadedmetadata", go, {once:true});
+}
+
+// ---------- 설명 그래픽 ----------
+function renderScenes(){
+  const box = $("#scenes"); const list = state.scenes||[];
+  $("#c_sc").textContent = list.length ? list.length : "";
+  if(!list.length){ box.innerHTML = '<div class="empty">아직 설명 그래픽이 없습니다.<br>🎨 설명 그래픽 버튼을 누르면 Claude가 넣을 곳을 고르고 그립니다.</div>'; return; }
+  box.innerHTML = '<div class="cards"></div>'; const grid = box.firstChild;
+  for(const s of list){
+    const c = document.createElement("div"); c.className = "sc"+(s.enabled?"":" off");
+    const img = s.image ? `<img src="/files/${enc(current)}/scene/${enc(s.image)}?t=${Date.now()}">`
+                        : (s.error ? "그리기 실패" : "아직 안 그림");
+    const pos = s.kind==="icon" ? `<select onchange="sceneUpdate(${s.index},{position:this.value})">
+        ${["top-right","top-left","center"].map(p=>`<option value="${p}" ${p===s.position?"selected":""}>${{"top-right":"오른쪽 위","top-left":"왼쪽 위","center":"가운데"}[p]}</option>`).join("")}</select>` : "";
+    c.innerHTML = `<div class="img">${img}</div><div class="body">
+      <div class="t">${esc(s.concept)}</div>
+      <div class="meta"><span class="kind ${s.kind}">${s.kind==="icon"?"아이콘":"카드"}</span>
+        ${s.time!=null?`<a href="#" onclick="seek(${s.time});return false">${s.time}초 ▶</a>`:""}
+        ${s.labels&&s.labels.length?" · "+s.labels.map(esc).join(", "):""}</div>
+      <div class="acts">
+        <label class="switch" title="사용"><input type="checkbox" ${s.enabled?"checked":""} onchange="sceneUpdate(${s.index},{enabled:this.checked})"><span></span></label>
+        ${pos}
+        <button class="btn small" onclick="redraw(${s.index})">🔁 다시 그리기</button>
+      </div></div>`;
+    grid.appendChild(c);
+  }
+}
+async function sceneUpdate(i, change){
+  await post(`/api/project/${enc(current)}/scenes`, [{index:i, ...change}]);
+  $("#note").style.display="block"; await loadState(false);
+  if(change.position) toast("위치를 바꿨습니다. 🎨 설명 그래픽을 누르면 새 위치로 다시 굽습니다.");
+}
+async function redraw(i){ await run("redraw", {index:i}); }
+
+// ---------- 모자이크 ----------
+function renderRegions(){
+  const box = $("#regions"); const list = state.regions||[];
+  $("#c_rg").textContent = list.length ? list.length : "";
+  if(!list.length){ box.innerHTML = '<div class="empty">아직 찾은 개인정보가 없습니다.<br>🔒 개인정보 찾기 버튼을 눌러 주세요.</div>'; return; }
+  box.innerHTML = "";
+  for(const r of list){
+    const d = document.createElement("div"); d.className = "reg"+(r.enabled?"":" off");
+    d.innerHTML = `<img loading="lazy" src="/api/project/${enc(current)}/region/${r.index}/thumb">
+      <div><div class="t">${esc(r.type)}</div>
+      <div class="m"><a href="#" onclick="seek(${r.start});return false">${r.start.toFixed(1)}~${r.end.toFixed(1)}초 ▶</a></div></div>
+      <label class="switch" title="가리기"><input type="checkbox" ${r.enabled?"checked":""}
+        onchange="regionUpdate([{index:${r.index},enabled:this.checked}])"><span></span></label>`;
+    box.appendChild(d);
+  }
+}
+async function regionUpdate(changes){
+  await post(`/api/project/${enc(current)}/regions`, changes);
+  $("#note").style.display="block"; await loadState(false);
+}
+function setAllRegions(on){ regionUpdate((state.regions||[]).map(r=>({index:r.index,enabled:on}))); }
+
+// ---------- 실행 / 진행 상황 ----------
+document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => run(b.dataset.act));
+async function run(action, extra={}){
+  if(!current){ toast("먼저 영상을 선택하거나 올려 주세요."); return; }
+  try{ await post("/api/run", {video:current, action, options:options(), ...extra}); $("#log").textContent=""; logLen=0; if(action==="render"||action==="all") $("#note").style.display="none"; poll(); }
+  catch(e){ toast(e.message); }
+}
+async function poll(){
+  const s = await api("/api/status?since="+logLen);
+  const log = $("#log");
+  if(s.log.length){ log.textContent += s.log.join("\n")+"\n"; log.scrollTop = log.scrollHeight; }
+  logLen = s.log_len;
+  const dot=$("#dot"), st=$("#stext"), rbar=$("#rbar");
+  document.querySelectorAll("[data-act], .sc .btn").forEach(b => b.disabled = s.running);
+  if(s.running){
+    dot.className="dot run";
+    const el = Math.round((Date.now()/1000 - s.started)); st.textContent = `${s.action_name} 진행 중… (${Math.floor(el/60)}분 ${el%60}초)`;
+    if(s.progress!=null){ rbar.style.display="block"; rbar.firstElementChild.style.width=(s.progress*100)+"%"; }
+  } else {
+    rbar.style.display="none";
+    if(s.action){ dot.className = s.error ? "dot err" : "dot ok"; st.textContent = s.error ? `오류: ${s.error}` : `${s.action_name} 완료`; }
+  }
+  if(wasRunning && !s.running){
+    await loadVideos();
+    if(s.video===current){ await loadState(false);
+      if(!s.error){ if(["render","all"].includes(s.action)) { $("#src").value="output"; loadPlayer(); toast("완성본이 만들어졌습니다!"); }
+                    else if(s.action==="cut"){ $("#src").value="cut"; loadPlayer(); } } }
+  }
+  wasRunning = s.running;
+  if(s.running) setTimeout(poll, 1000);
+}
+
+// ---------- 탭 ----------
+function showTab(t){
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on", v.id==="v_"+t));
+}
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+async function openFolder(){ await post("/api/open-folder", {}); }
+
+loadVideos(); poll();
+</script>
+</body>
+</html>
