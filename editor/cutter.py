@@ -12,7 +12,7 @@ from bisect import bisect_right
 from fractions import Fraction
 from pathlib import Path
 
-from .utils import run
+from .utils import run, video_encode_args
 
 FILLERS = {"어", "음", "으음", "음음", "어어", "으", "엄", "흠", "어음", "으으", "음음음", "어어어", "그으", "저어", "에", "에에"}
 _PUNCT = re.compile(r"[\s,.?!…~\-·]+")
@@ -142,7 +142,7 @@ def apply_cuts(src: Path, dst: Path, keep, fps: Fraction, has_audio: bool, work:
     script = work / "cut_filter.txt"
     script.write_text(graph, encoding="utf-8")
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-filter_complex_script", str(script),
-           "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p"]
+           "-map", "[v]", *video_encode_args(16)]
     if has_audio:
         cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     cmd += [str(dst)]

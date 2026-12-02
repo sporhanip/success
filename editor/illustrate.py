@@ -2,7 +2,8 @@
 
 두 종류:
   - icon : 아이콘/로고 같은 오브젝트 하나. 배경이 투명한 스티커로 영상 위 모서리에 떠오름.
-  - card : 과정/비교/구조를 설명하는 작은 일러스트. 화면 가운데 카드로 떠오름(영상은 뒤에 그대로).
+  - card : 과정/비교/구조를 설명하는 작은 일러스트. 배경 없이 투명한 스티커로 떠오름.
+           위치: 가운데(기본) 또는 왼쪽 위/오른쪽 위(작게, 사람 얼굴을 가리지 않게).
 
 스타일: "Soft Neo-Brutal Doodle" (2025~26 트렌드 조합)
   - 굵은 먹색 외곽선 + 딱 떨어지는 오프셋 그림자 (네오 브루탈리즘)
@@ -15,6 +16,7 @@ Claude가 SVG를 그리고, Edge(헤드리스)가 투명 배경 PNG(영상과 �
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import re
@@ -50,8 +52,8 @@ No text at all, unless the logo itself is a single letter.
 {COMMON_STYLE}"""
 
 CARD_GUIDE = f"""You draw ONE small explainer illustration for a Korean YouTube video, shown inside a rounded card
-in the middle of the screen. The card already has a cream background, border and shadow - do NOT draw a
-background rectangle or a frame. Canvas: viewBox="0 0 {{vw}} {{vh}}".
+shown over the video. TRANSPARENT background: do NOT draw any background rectangle, panel or frame.
+Every element gets a white die-cut sticker rim automatically, so draw solid, outlined shapes. Canvas: viewBox="0 0 {{vw}} {{vh}}".
 - Explain the idea visually: objects, arrows (curved, ink, with simple heads), steps left-to-right, before/after.
 - Keep it simple: 2-5 elements, big shapes, lots of breathing room, content within the central 90%.
 - Text: only the given labels (Korean), each in a pill sticker (rounded rect filled white or butter, ink outline),
@@ -69,6 +71,11 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden}
 .grain{position:absolute;inset:0;opacity:.10;mix-blend-mode:multiply;pointer-events:none}
 .icon{position:absolute;filter:url(#sticker)}
 .icon svg{width:100%;height:100%;display:block}
+.tcard{position:absolute;filter:url(#sticker)}
+.cap{position:absolute;transform:translateX(-50%) rotate(-2deg);white-space:nowrap;
+  font-family:Jua,'Malgun Gothic',sans-serif;color:#1F1F1F;background:#FFE36E;
+  border:{B}px solid #1F1F1F;border-radius:999px;box-shadow:{S}px {S}px 0 #1F1F1F;line-height:1.15}
+.tcard svg{width:100%;height:100%;display:block}
 </style></head><body><div id="stage">
 <svg width="0" height="0" style="position:absolute"><defs>
  <filter id="sticker" x="-25%" y="-25%" width="150%" height="150%">
@@ -101,6 +108,12 @@ def layout(kind: str, w: int, h: int, position: str = "top-right") -> dict:
         y = m_y if position != "center" else int(h * 0.38 - s / 2)
         return {"x": x, "y": y, "w": s, "h": s, "vw": 1000, "vh": 1000}
     # card
+    if position in ("top-left", "top-right") and w >= h:
+        cw = int(w * 0.34)  # 작게 모서리에: 가운데 앉은 사람 얼굴을 가리지 않음
+        ch = int(cw * 10 / 16)
+        m_x, m_y = int(w * 0.04), int(h * 0.06)
+        x = m_x if position == "top-left" else w - cw - m_x
+        return {"x": x, "y": m_y, "w": cw, "h": ch, "vw": 1600, "vh": 1000}
     if w >= h:
         cw = int(w * 0.58)
         ch = int(cw * 10 / 16)
@@ -163,25 +176,33 @@ def draw_svg(scene: dict, vw: int, vh: int) -> str:
     raise RuntimeError(f"SVG 생성 실패: {last_err}")
 
 
-def build_html(kind: str, svg: str, w: int, h: int, box: dict) -> str:
+def build_html(kind: str, svg: str, w: int, h: int, box: dict, caption: str = "") -> str:
     unit = min(w, h) / 720
     head = (HEAD.replace("{W}", str(w)).replace("{H}", str(h))
             .replace("{B}", str(max(2, round(4 * unit)))).replace("{R}", str(round(28 * unit)))
             .replace("{S}", str(max(3, round(10 * unit))))
-            .replace("{D}", str(max(3, round(box["w"] / 1000 * 1000 * 0.045))))
+            .replace("{D}", str(max(3, round(box["w"] * (0.045 if kind == "icon" else 0.012)))))
             .replace("{SO}", str(max(3, round(6 * unit)))))
     style = f"left:{box['x']}px;top:{box['y']}px;width:{box['w']}px;height:{box['h']}px"
     if kind == "icon":
         body = f'<div class="icon" style="{style}">{svg}</div>'
     else:
-        body = (f'<div class="card" style="{style}">{svg}'
-                f'<svg class="grain" width="100%" height="100%"><rect width="100%" height="100%" '
-                f'filter="url(#noise)"/></svg></div>')
+        body = f'<div class="tcard" style="{style}">{svg}</div>'  # 흰 카드 배경 없이 투명
+    if caption:  # 그림 아래 노란 말풍선 한 줄 (위트 있는 한국어 해석)
+        fs = round(min(w, h) * (0.045 if kind == "icon" else 0.05))
+        cx = box["x"] + box["w"] / 2
+        cy = box["y"] + box["h"] + (fs * 0.2 if kind == "icon" else fs * 0.5)
+        pad = f"{round(fs * 0.22)}px {round(fs * 0.6)}px"
+        body += (f'<div class="cap" style="left:{cx:.0f}px;top:{cy:.0f}px;font-size:{fs}px;padding:{pad}">'
+                 f'{html.escape(caption)}</div>'
+                 f'<script>const c=document.querySelector(".cap"),r=c.getBoundingClientRect(),m={round(w * 0.015)};'
+                 f'if(r.right>{w}-m)c.style.left=(parseFloat(c.style.left)-(r.right-{w}+m))+"px";'
+                 f'if(r.left<m)c.style.left=(parseFloat(c.style.left)+(m-r.left))+"px";</script>')
     return head + body + "</div></body></html>"
 
 
 def render_png(html: str, png: Path, w: int, h: int, edge: str) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # Edge가 늦게 파일을 놓는 경우
         page = Path(tmp) / "scene.html"
         page.write_text(html, encoding="utf-8")
         shot = Path(tmp) / "shot.png"
@@ -212,16 +233,19 @@ def make_scene_images(scenes: list[dict], out_dir: Path, w: int, h: int, workers
     def job(sc):
         try:
             key = scene_key(sc)
-            box = layout(sc["kind"], w, h, sc.get("position", "top-right"))
             svg_path = out_dir / f"{key}.svg"
-            png = out_dir / f"{key}_{sc.get('position', 'x') if sc['kind'] == 'icon' else 'card'}_{w}x{h}.png"
+            pos = sc.get("position", "top-right" if sc["kind"] == "icon" else "center")
+            box = layout(sc["kind"], w, h, pos)
+            cap = (sc.get("caption") or "").strip()
+            ck = "_c" + hashlib.md5(cap.encode()).hexdigest()[:6] if cap else ""
+            png = out_dir / f"{key}_{pos if sc['kind'] == 'icon' else 'tcard-' + pos}{ck}_{w}x{h}.png"
             if not png.exists():
                 if svg_path.exists():
                     svg = svg_path.read_text(encoding="utf-8")
                 else:
                     svg = draw_svg(sc, box["vw"], box["vh"])
                     svg_path.write_text(svg, encoding="utf-8")
-                render_png(build_html(sc["kind"], svg, w, h, box), png, w, h, edge)
+                render_png(build_html(sc["kind"], svg, w, h, box, cap), png, w, h, edge)
             sc.update(svg=str(svg_path), image=str(png), box=[box["x"], box["y"], box["w"], box["h"]])
             sc.pop("error", None)
             log(f"  그래픽 완료 [{'아이콘' if sc['kind'] == 'icon' else '카드'}] {sc['concept']}")

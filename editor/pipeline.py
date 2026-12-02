@@ -19,6 +19,9 @@ DEFAULT_OPTIONS = {
     "cut_silence": True,
     "cut_fillers": True,
     "scenes": True,
+    "captions": True,
+    "translate": True,
+    "stt": "auto",  # 받아쓰기: auto(OpenAI 키가 있으면 OpenAI) / openai / local  # 영어 대화를 위트 있는 한국어 자막으로  # 그래픽 아래 위트 있는 한국어 한 줄
     "privacy": True,
     "whisper_model": "large-v3-turbo",
     "silence_db": -35.0,
@@ -71,6 +74,11 @@ class Project:
         return self.work / name
 
     # ---------- 1. 받아쓰기 ----------
+    def use_openai_stt(self) -> bool:
+        from . import stt_openai
+        mode = self.opts.get("stt", "auto")
+        return mode != "local" and stt_openai.available()
+
     def transcribe(self, force=False) -> dict:
         from . import transcribe as tr
         path = self.p("transcript.json")
@@ -82,7 +90,16 @@ class Project:
         if path.exists() and not force:
             return load_json(path)
         log("받아쓰기 시작")
-        t = tr.transcribe(wav, self.opts["whisper_model"])
+        t = None
+        if self.use_openai_stt():
+            from . import stt_openai
+            try:
+                t = stt_openai.transcribe_words(wav, self.info["duration"])
+            except Exception as e:  # OpenAI가 안 되면 내 컴퓨터의 Whisper로
+                log(f"  OpenAI 받아쓰기 실패, 내 컴퓨터로 받아씁니다: {e}")
+        if t is None:
+            t = tr.transcribe(wav, self.opts["whisper_model"])
+            t["engine"] = "local"
         save_json(path, t)
         return t
 
@@ -104,14 +121,26 @@ class Project:
         path = self.p("plan.json")
         if path.exists() and not force:
             plan = load_json(path)
-            if plan.get("version") == PLAN_VERSION and not (plan.get("source") == "heuristic" and self.use_ai):
+            wh = self.words_hash()
+            if plan.get("words_hash") is None:  # 예전 계획: 지금 받아쓰기 기준으로 표시
+                plan["words_hash"] = wh
+                save_json(path, plan)
+            if (plan.get("version") == PLAN_VERSION and plan["words_hash"] == wh
+                    and not (plan.get("source") == "heuristic" and self.use_ai)):
                 return plan
+            if plan["words_hash"] != wh:
+                log("받아쓰기가 바뀌어서 계획을 다시 세웁니다.")
         words = self.transcribe()["words"]
         log("군말과 설명 그래픽 위치 고르는 중")
         plan = make_plan(words, self.use_ai)
+        plan["words_hash"] = self.words_hash()
         save_json(path, plan)
         log(f"  군말 {len(plan['fillers'])}개, 그래픽 후보 {len(plan['scenes'])}개")
         return plan
+
+    def words_hash(self) -> str:
+        words = self.transcribe().get("words", [])
+        return hashlib.md5(json.dumps([[w["w"], w["s"]] for w in words], ensure_ascii=False).encode()).hexdigest()[:10]
 
     def save_plan(self, plan: dict):
         save_json(self.p("plan.json"), plan)
@@ -156,6 +185,8 @@ class Project:
             log("AI를 쓸 수 없어 설명 그래픽을 건너뜁니다.")
             return plan["scenes"]
         ci = self.cut_info()
+        if self.opts.get("captions", True):
+            self.add_captions(plan)
         targets = plan["scenes"] if only is None else [plan["scenes"][only]]
         if force:
             from .illustrate import scene_key
@@ -166,6 +197,21 @@ class Project:
         make_scene_images(targets, self.work / "scenes", ci["width"], ci["height"])
         self.save_plan(plan)
         return plan["scenes"]
+
+    def add_captions(self, plan: dict) -> None:
+        """아직 한 줄 해석이 없는 그래픽에 Claude가 위트 있는 한국어 한 줄을 붙입니다(사용자가 고친 것은 유지)."""
+        from .planner import make_captions
+        todo = [i for i, sc in enumerate(plan["scenes"]) if "caption" not in sc]
+        if not todo:
+            return
+        try:
+            caps = make_captions(self.transcribe()["words"], plan["scenes"], todo)
+        except Exception as e:  # 한 줄 해석이 실패해도 그래픽은 그대로 진행
+            log(f"  한 줄 해석 실패: {e}")
+            return
+        for i, c in caps.items():
+            plan["scenes"][i]["caption"] = c
+        self.save_plan(plan)
 
     def timed_scenes(self, plan, words, tmap: TimeMap, duration: float) -> list[dict]:
         """현재 컷 기준으로 그래픽이 나올 시간을 계산 (겹치면 앞의 것 우선)."""
@@ -216,6 +262,52 @@ class Project:
         save_json(self.p("privacy.json"), {"keep_hash": self.keep_hash(), "regions": regions})
 
     # ---------- 6. 최종 합성 ----------
+    # ---------- 5-2. 영어 대화 해석 자막 ----------
+    def subtitles(self, force=False) -> list[dict]:
+        """영어로 말한 부분의 한국어 해석 자막 [{start, end, text}] (원본 영상 시간)."""
+        from .subtitles import SUBS_VERSION, make_cues
+        from .transcribe import transcribe_spoken
+        path = self.p("subtitles.json")
+        if path.exists() and not force:
+            data = load_json(path)
+            if data.get("version") == SUBS_VERSION:
+                return data["cues"]
+        if not self.use_ai:
+            log("AI를 쓸 수 없어 영어 해석 자막을 건너뜁니다.")
+            return []
+        sp = self.p("spoken.json")
+        if sp.exists() and not force:
+            segs = load_json(sp)
+        else:
+            self.transcribe()  # audio.wav 준비
+            segs = None
+            if self.use_openai_stt():
+                from . import stt_openai
+                try:
+                    segs = stt_openai.transcribe_spoken(self.p("audio.wav"), self.info["duration"])
+                except Exception as e:
+                    log(f"  OpenAI 받아쓰기 실패, 내 컴퓨터로 받아씁니다: {e}")
+            if segs is None:
+                segs = transcribe_spoken(self.p("audio.wav"), self.opts["whisper_model"])
+            save_json(sp, segs)
+        cues = make_cues(segs)
+        save_json(path, {"version": SUBS_VERSION, "cues": cues})
+        log(f"  영어 해석 자막 {len(cues)}개")
+        return cues
+
+    def timed_subs(self, tmap: TimeMap, ci: dict) -> list[dict]:
+        from .subtitles import make_sub_images
+        cues = [dict(c) for c in self.subtitles() if c.get("enabled", True)]
+        if not cues:
+            return []
+        make_sub_images(cues, self.work / "subs", ci["width"], ci["height"])
+        out = []
+        for c in cues:
+            s, e = tmap(c["start"]), min(tmap(c["end"]), ci["duration"])
+            if e - s >= 0.3:
+                out.append({"kind": "sub", "image": c["image"], "out_start": round(s, 3), "out_end": round(e, 3)})
+        return out
+
     def render(self, progress=None) -> Path:
         from .render import render
         cut_video = self.cut()
@@ -225,9 +317,10 @@ class Project:
         tmap = TimeMap([tuple(k) for k in load_json(self.p("keep_segments.json"))])
         scenes = self.timed_scenes(plan, words, tmap, ci["duration"]) if self.opts["scenes"] else []
         regions = [r for r in self.privacy() if r.get("enabled", True)] if self.opts["privacy"] else []
-        log(f"최종 합성 중 (그래픽 {len(scenes)}개, 모자이크 {len(regions)}곳)")
+        subs = self.timed_subs(tmap, ci) if self.opts.get("translate", True) else []
+        log(f"최종 합성 중 (그래픽 {len(scenes)}개, 해석 자막 {len(subs)}개, 모자이크 {len(regions)}곳)")
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        render(cut_video, self.output, ci, scenes, regions, progress)
+        render(cut_video, self.output, ci, scenes + subs, regions, progress)
         if words:
             fillers = plan["fillers"] if self.opts["cut_fillers"] else []
             write_srt(words, fillers, tmap, self.output.with_suffix(".srt"))
@@ -252,6 +345,8 @@ class Project:
     def run(self, action: str, progress=None):
         if action == "cut":
             self.cut()
+        elif action == "subs":
+            self.subtitles(force=True)
         elif action == "scenes":
             self.cut()
             self.scenes()
@@ -279,6 +374,7 @@ class Project:
                 scenes.append({
                     "index": i, "kind": sc["kind"], "concept": sc["concept"], "labels": sc.get("labels", []),
                     "enabled": sc.get("enabled", True), "position": sc.get("position", "top-right"),
+                    "caption": sc.get("caption", ""),
                     "image": Path(sc["image"]).name if sc.get("image") and Path(sc["image"]).exists() else None,
                     "error": sc.get("error"),
                 })

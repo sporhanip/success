@@ -87,6 +87,7 @@ select{border:2px solid var(--ink);border-radius:8px;padding:4px 8px;background:
 .sc .meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:8px}
 .kind{font-size:11px;font-weight:800;border:2px solid var(--ink);border-radius:99px;padding:0 8px;color:var(--ink)}
 .kind.icon{background:var(--peach)}.kind.card{background:var(--sky)}
+.sc input.cap{width:100%;box-sizing:border-box;border:2px solid var(--ink);border-radius:8px;padding:5px 8px;margin-bottom:8px;font:inherit;background:#FFF8D6}
 .sc .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .reg{display:grid;grid-template-columns:200px 1fr auto;gap:14px;align-items:center;padding:10px;border:2px solid var(--ink);border-radius:12px;background:#fff;margin-bottom:10px}
 .reg.off{opacity:.55}
@@ -291,13 +292,15 @@ function renderScenes(){
     const c = document.createElement("div"); c.className = "sc"+(s.enabled?"":" off");
     const img = s.image ? `<img src="/files/${enc(current)}/scene/${enc(s.image)}?t=${Date.now()}">`
                         : (s.error ? "그리기 실패" : "아직 안 그림");
-    const pos = s.kind==="icon" ? `<select onchange="sceneUpdate(${s.index},{position:this.value})">
+    const pos = true ? `<select onchange="sceneUpdate(${s.index},{position:this.value})">
         ${["top-right","top-left","center"].map(p=>`<option value="${p}" ${p===s.position?"selected":""}>${{"top-right":"오른쪽 위","top-left":"왼쪽 위","center":"가운데"}[p]}</option>`).join("")}</select>` : "";
     c.innerHTML = `<div class="img">${img}</div><div class="body">
       <div class="t">${esc(s.concept)}</div>
       <div class="meta"><span class="kind ${s.kind}">${s.kind==="icon"?"아이콘":"카드"}</span>
         ${s.time!=null?`<a href="#" onclick="seek(${s.time});return false">${s.time}초 ▶</a>`:""}
         ${s.labels&&s.labels.length?" · "+s.labels.map(esc).join(", "):""}</div>
+      <input class="cap" maxlength="20" placeholder="한 줄 해석 (비우면 없음)" value="${esc(s.caption||"")}"
+        onchange="sceneUpdate(${s.index},{caption:this.value})">
       <div class="acts">
         <label class="switch" title="사용"><input type="checkbox" ${s.enabled?"checked":""} onchange="sceneUpdate(${s.index},{enabled:this.checked})"><span></span></label>
         ${pos}
@@ -309,6 +312,7 @@ function renderScenes(){
 async function sceneUpdate(i, change){
   await post(`/api/project/${enc(current)}/scenes`, [{index:i, ...change}]);
   $("#note").style.display="block"; await loadState(false);
+  if(change.caption!=null) toast("한 줄 해석을 바꿨습니다. 🎨 설명 그래픽을 누르면 다시 굽습니다.");
   if(change.position) toast("위치를 바꿨습니다. 🎨 설명 그래픽을 누르면 새 위치로 다시 굽습니다.");
 }
 async function redraw(i){ await run("redraw", {index:i}); }

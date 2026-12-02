@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .utils import log, run
+from .utils import log, run, video_encode_args
 
 IN_DUR, OUT_DUR = 0.35, 0.25  # 등장/퇴장 애니메이션 길이(초)
 CARD_DIM = 0.30               # 카드가 떠 있는 동안 뒤 영상을 어둡게 하는 정도
@@ -46,11 +46,14 @@ class Overlay:
         self.rgb = crop[:, :, :3].astype(np.float32)
         self.alpha = crop[:, :, 3:4].astype(np.float32) / 255.0
         self.kind = scene["kind"]
+        # 가운데 카드일 때만 뒤 영상을 살짝 어둡게 (모서리 카드는 그대로)
+        self.dim = self.kind == "card" and scene.get("position", "center") == "center"
         self.start, self.end = scene["out_start"], scene["out_end"]
 
     def strength(self, t):
-        p_in = (t - self.start) / IN_DUR
-        p_out = (self.end - t) / OUT_DUR
+        d_in, d_out = (0.12, 0.12) if self.kind == "sub" else (IN_DUR, OUT_DUR)  # 자막은 짧게 페이드
+        p_in = (t - self.start) / d_in
+        p_out = (self.end - t) / d_out
         return max(0.0, min(1.0, p_in, p_out)), max(0.0, min(1.0, p_in))
 
     def draw(self, frame, t):
@@ -59,8 +62,11 @@ class Overlay:
         if a <= 0:
             return frame
         if self.kind == "card":
-            frame = (frame.astype(np.float32) * (1 - CARD_DIM * a)).astype(np.uint8)
+            if self.dim:
+                frame = (frame.astype(np.float32) * (1 - CARD_DIM * a)).astype(np.uint8)
             scale = 0.92 + 0.08 * _ease_out(p_in)
+        elif self.kind == "sub":
+            scale = 1.0
         else:
             scale = 0.55 + 0.45 * _ease_out_back(p_in)  # 톡 튀어나오는 느낌
         rgb, alpha = self.rgb, self.alpha
@@ -101,7 +107,7 @@ def render(cut_video: Path, out: Path, info: dict, scenes: list[dict], regions: 
     writer = subprocess.Popen(
         ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}",
          "-r", f"{fps.numerator}/{fps.denominator}", "-i", "-",
-         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", str(tmp_video)],
+         *video_encode_args(19), str(tmp_video)],
         stdin=subprocess.PIPE,
     )
     size, n = w * h * 3, 0
@@ -111,15 +117,18 @@ def render(cut_video: Path, out: Path, info: dict, scenes: list[dict], regions: 
             buf = reader.stdout.read(size)
             if len(buf) < size:
                 break
-            frame = np.frombuffer(buf, np.uint8).reshape(h, w, 3).copy()
             t = n / f
-            for r in regions:
-                if r["start"] <= t <= r["end"]:
+            act_r = [r for r in regions if r["start"] <= t <= r["end"]]
+            act_o = [ov for ov in overlays if ov.start <= t <= ov.end]
+            if act_r or act_o:  # 바꿀 것이 있는 프레임만 복사해서 손봄
+                frame = np.frombuffer(buf, np.uint8).reshape(h, w, 3).copy()
+                for r in act_r:
                     pixelate(frame, r["box"], block)
-            for ov in overlays:
-                if ov.start <= t <= ov.end:
+                for ov in act_o:
                     frame = ov.draw(frame, t)
-            writer.stdin.write(frame.tobytes())
+                writer.stdin.write(memoryview(np.ascontiguousarray(frame)))
+            else:
+                writer.stdin.write(buf)
             n += 1
             if n % int(f * 10) == 0:
                 log(f"  최종 합성 {t:5.0f}s / {total:.0f}s")

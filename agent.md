@@ -21,7 +21,9 @@ Guide for any coding agent working on this repository.
 | `app.py`, `web/index.html` | Flask web app (127.0.0.1:7860): upload, per-step buttons, review and toggle graphics/mosaics |
 | `main.py` | Command-line entry point |
 | `editor/pipeline.py` | `Project` class: each step, caching and invalidation, `state()` for the UI |
-| `editor/transcribe.py` | Audio extraction, faster-whisper word timestamps, silence detection |
+| `editor/transcribe.py` | Audio extraction, local faster-whisper word timestamps, silence detection |
+| `editor/stt_openai.py` | OpenAI transcription (used when `OPENAI_API_KEY` is set) |
+| `editor/subtitles.py` | Dialogue subtitles: Claude rewrites lines as short Korean MZ-style captions |
 | `editor/planner.py` | Claude plan: filler word ids + graphic scenes (`PLAN_VERSION`) |
 | `editor/cutter.py` | Keep-segment math, frame-snapped ffmpeg cut, `TimeMap`, SRT |
 | `editor/illustrate.py` | Style prompts, SVG sanitizing, layout, Edge headless rendering |

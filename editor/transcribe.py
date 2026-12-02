@@ -60,3 +60,29 @@ def detect_silences(wav: Path, noise_db: float, min_dur: float) -> list[tuple[fl
             e = float("inf")
         silences.append((max(0.0, s), e))
     return silences
+
+
+def transcribe_spoken(wav: Path, model_name: str) -> list[dict]:
+    """언어를 고정하지 않고 말한 그대로 받아씁니다(한국어는 한국어, 영어는 영어).
+    영어 대화 해석 자막을 만들 때 씁니다. [{s, e, text}]"""
+    from faster_whisper import WhisperModel
+
+    import wave
+
+    import numpy as np
+    log(f"말한 언어 그대로 받아쓰기: {model_name}")
+    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    with wave.open(str(wav), "rb") as f:
+        audio = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32) / 32768.0
+    segments, info = model.transcribe(
+        audio,
+        multilingual=True,  # 문장마다 언어를 다시 판단
+        condition_on_previous_text=False,
+        vad_filter=True,
+        vad_parameters={"min_silence_duration_ms": 300, "speech_pad_ms": 200},
+    )
+    segs = []
+    for seg in segments:
+        segs.append({"s": round(seg.start, 3), "e": round(seg.end, 3), "text": seg.text.strip()})
+        log(f"  받아쓰기 {seg.end:6.1f}s / {info.duration:.1f}s")
+    return segs

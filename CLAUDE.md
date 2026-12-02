@@ -30,6 +30,8 @@ For browser testing use the `editor-webapp` entry in `.claude/launch.json`.
 - **Paths contain Korean** (the Windows user folder and `결과/` are Korean). Read and write images with `editor.utils.imread`/`imwrite`
   (`cv2.imread` fails on non-ASCII paths); pass files to ffmpeg as argument lists, never through a shell string.
 - **Write JSON with `editor.utils.save_json`.** It is atomic; the web app reads the same files from many threads.
+- **OpenAI API (speech-to-text only):** `editor/stt_openai.py`, used when `OPENAI_API_KEY` is set
+  (`whisper-1` for word timestamps, `gpt-4o-transcribe-diarize` for as-spoken lines + speakers); otherwise local faster-whisper.
 - **Claude API:** model `claude-opus-5-5` through `editor/ai.py` only (server-side refusal fallback, structured output).
   `ai.check()` runs first; with no key or no credit, the pipeline falls back to no-AI mode instead of failing.
 - Running the pipeline on a real video spends API credit and takes minutes; for quick tests use a short sample

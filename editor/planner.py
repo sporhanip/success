@@ -73,7 +73,49 @@ def make_plan(words: list[dict], use_ai: bool) -> dict:
         a, b = sc["start_word"], sc["end_word"]
         if 0 <= a <= b < n:
             sc["labels"] = [] if sc["kind"] == "icon" else [l[:8] for l in sc["labels"][:3]]
-            sc["position"] = "top-right"
+            sc["position"] = "top-right" if sc["kind"] == "icon" else "center"
             sc["enabled"] = True
             scenes.append(sc)
     return {**base, "fillers": fillers, "scenes": scenes, "source": "claude"}
+
+
+CAPTION_SYSTEM = """당신은 한국어 유튜브 예능 자막 작가입니다. 영상 속 설명 그래픽마다 그림 아래 붙일
+'한 줄 해석'을 씁니다. 그림이 무엇을 뜻하는지 바로 이해되면서, 피식 웃게 만드는 위트가 있어야 합니다.
+- 한국어 4~14글자, 한 줄. 문장부호는 ?, !, ~, … 정도만. 이모지와 해시태그는 쓰지 마세요.
+- 화자가 실제로 한 말과 맥락에 맞게. 없는 사실을 지어내지 말고, 사람을 비하하거나 조롱하지 마세요.
+- 말장난, 과장, 반전, 요즘 유행어 톤을 적당히. 예: "립밤은 국룰", "사우디 패션 = 넘사벽", "90% vs 5%, 실화?"
+- 그래픽마다 서로 다른 표현을 쓰세요."""
+
+CAPTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "captions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"index": {"type": "integer"}, "caption": {"type": "string"}},
+                "required": ["index", "caption"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["captions"],
+    "additionalProperties": False,
+}
+
+
+def make_captions(words: list[dict], scenes: list[dict], targets: list[int]) -> dict[int, str]:
+    """설명 그래픽 번호 -> 위트 있는 한국어 한 줄 해석."""
+    if not targets:
+        return {}
+    items = []
+    for i in targets:
+        sc = scenes[i]
+        t0, t1 = words[sc["start_word"]]["s"] - 8, words[sc["end_word"]]["e"] + 4
+        ctx = " ".join(w["w"] for w in words if t0 <= w["s"] <= t1)
+        kind = "아이콘" if sc["kind"] == "icon" else "카드"
+        labels = f" / 라벨: {', '.join(sc['labels'])}" if sc.get("labels") else ""
+        items.append(f"[{i}] 종류: {kind} / 그림: {sc['concept']}{labels}\n    앞뒤 대사: {ctx}")
+    log(f"Claude에게 그래픽 한 줄 해석 요청 ({len(targets)}개)")
+    res = ai.ask_json(CAPTION_SYSTEM, "\n".join(items), CAPTION_SCHEMA, effort="medium")
+    return {it["index"]: it["caption"].strip()[:20] for it in res["captions"] if it["index"] in targets}

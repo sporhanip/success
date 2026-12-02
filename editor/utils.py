@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import time
 from fractions import Fraction
@@ -107,3 +108,40 @@ def imwrite(path: Path, img) -> None:
     if not ok:
         raise RuntimeError(f"이미지 저장 실패: {path}")
     buf.tofile(str(path))
+
+
+# ---------- 하드웨어(GPU) 영상 인코딩 ----------
+_GPU_ENCODER: str | None = None
+
+
+def gpu_encoder() -> str:
+    """쓸 수 있는 GPU H.264 인코더 이름(엔비디아 nvenc / 인텔 qsv / AMD amf). 없으면 ""(CPU).
+    실제로 짧은 영상을 하나 만들어 보고 판단하며, 결과는 한 번만 확인합니다.
+    환경 변수 EDITOR_GPU=off 이면 항상 CPU."""
+    global _GPU_ENCODER
+    if _GPU_ENCODER is None:
+        _GPU_ENCODER = ""
+        if os.environ.get("EDITOR_GPU", "auto").lower() not in ("off", "0", "cpu", "false"):
+            for enc in ("h264_nvenc", "h264_qsv", "h264_amf"):
+                r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=1280x720:d=0.3",
+                                    "-c:v", enc, "-f", "null", "-"], capture_output=True)
+                if r.returncode == 0:
+                    _GPU_ENCODER = enc
+                    break
+        log(f"영상 인코딩: {_GPU_ENCODER + ' (GPU)' if _GPU_ENCODER else 'libx264 (CPU)'}")
+    return _GPU_ENCODER
+
+
+def video_encode_args(quality: int) -> list[str]:
+    """H.264 인코딩 옵션. quality는 libx264 CRF 기준(작을수록 고화질, 16~23)."""
+    enc = gpu_encoder()
+    if enc == "h264_qsv":
+        return ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", str(quality + 1), "-pix_fmt", "nv12"]
+    if enc == "h264_nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", str(quality + 1), "-b:v", "0",
+                "-pix_fmt", "yuv420p"]
+    if enc == "h264_amf":
+        return ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp",
+                "-qp_i", str(quality), "-qp_p", str(quality + 2), "-pix_fmt", "yuv420p"]
+    return ["-c:v", "libx264", "-preset", "medium" if quality >= 18 else "veryfast", "-crf", str(quality),
+            "-pix_fmt", "yuv420p"]
